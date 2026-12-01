@@ -175,6 +175,12 @@ test('a reworded herdr-reply merges with the one transcript final of the same tu
   }
   // Two different posts in one turn are ambiguous: nothing is hidden.
   assert.equal(mergeConversationRecords([explicit,{...explicit,id:'explicit2',body:'또 다른 글'}],[final]).length,3);
+  // A second-precision post that could belong to either of two adjacent turns is not hidden.
+  const early = {...final,id:'early',turn:'e',turnStartedAt:'2026-12-02T08:11:00Z',turnEndedAt:'2026-12-02T08:12:00.100Z',body:'앞 답변'};
+  const late = {...final,id:'late',turn:'l',turnStartedAt:'2026-12-02T08:12:00.200Z',turnEndedAt:'2026-12-02T08:13:00Z',body:'뒤 답변'};
+  const edge = {...explicit,id:'edge',body:'경계 글',at:'2026-12-02T08:12:00Z'};
+  const lateCopy = {...explicit,id:'lateCopy',body:'뒤 답변',at:'2026-12-02T08:12:30Z'};
+  assert.ok(mergeConversationRecords([edge,lateCopy],[early,late]).some(x=>x.id==='edge'));
   // An exact copy still wins over a reworded one; the reworded post stays.
   const exact = {...explicit,id:'exact',body:final.body};
   assert.deepEqual(mergeConversationRecords([explicit,exact],[final]).map(x=>x.id).sort(),['auto1','explicit1']);

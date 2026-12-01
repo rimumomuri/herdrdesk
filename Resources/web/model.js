@@ -228,8 +228,8 @@ export function mergeConversationRecords(published = [], live = []) {
   // Agents often reword the final after posting it. One post and one final in the same turn are the same answer.
   for (const entry of replies) {
     if (merged.has(entry)) continue;
-    const matches = live.filter(item => !paired.has(item.id) && inTurn(entry, item));
-    if (matches.length !== 1) continue;
+    const matches = live.filter(item => inTurn(entry, item));
+    if (matches.length !== 1 || paired.has(matches[0].id)) continue;
     const rivals = replies.filter(other => other !== entry && inTurn(other, matches[0]));
     if (rivals.length === 0) pair(entry, matches[0]);
   }
