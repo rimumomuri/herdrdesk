@@ -137,7 +137,7 @@ test('automatic final merges one explicit copy within its own turn, regardless o
   assert.deepEqual(mergeConversationRecords([explicit],[final]).map(x=>x.id),['auto1']);
   const second = {...final,id:'auto2',turn:'p2',turnStartedAt:'2026-11-19T00:00:04Z',turnEndedAt:'2026-11-19T00:00:07Z',at:'2026-11-19T00:00:06Z'};
   assert.equal(mergeConversationRecords([explicit],[final,second]).length,2);
-  for(const changed of [{session:'s2'},{body:'Different'},{at:'invalid'},{at:'2026-11-19T01:00:00Z'}]) {
+  for(const changed of [{session:'s2'},{at:'invalid'},{at:'2026-11-19T01:00:00Z'}]) {
     assert.equal(mergeConversationRecords([{...explicit,...changed}],[final]).length,2);
   }
   assert.equal(mergeConversationRecords([explicit],[{...final,turn:''}]).length,2);
@@ -161,6 +161,29 @@ test('a herdr-reply copy merges even when the final adds code ticks and line bre
     body:'t1p가 flow `f2026` 을 **done**으로 닫았고,\n\n제품 재실행은 없었습니다.',at:'2026-11-20T04:51:50Z'};
   const explicit = {id:'explicit2',kind:'reply',role:'lead',session:'s1',body:'t1p가 flow f2026을 done으로 닫았고, 제품 재실행은 없었습니다.',at:'2026-11-20T04:51:45Z'};
   assert.deepEqual(mergeConversationRecords([explicit],[final]).map(x=>x.id),['auto2']);
+});
+
+test('a reworded herdr-reply merges with the one transcript final of the same turn', () => {
+  const final = {id:'auto1',kind:'reply',role:'lead',session:'s1',turn:'p1',turnStartedAt:'2026-12-02T08:10:00Z',turnEndedAt:'2026-12-02T08:12:05Z',body:'짧게 다시 쓴 최종 답변',at:'2026-12-02T08:12:04Z'};
+  const explicit = {id:'explicit1',kind:'reply',role:'lead',session:'s1',body:'앱에 먼저 올린 긴 답변',at:'2026-12-02T08:11:30Z'};
+  const merged = mergeConversationRecords([explicit],[final]);
+  assert.deepEqual(merged.map(x=>x.id),['auto1']);
+  assert.equal(merged[0].publicationID,'explicit1');
+  // Outside the turn, another session or another role: both stay.
+  for(const changed of [{at:'2026-12-02T08:09:00Z'},{session:'s2'},{role:'other'}]) {
+    assert.equal(mergeConversationRecords([{...explicit,...changed}],[final]).length,2);
+  }
+  // Two different posts in one turn are ambiguous: nothing is hidden.
+  assert.equal(mergeConversationRecords([explicit,{...explicit,id:'explicit2',body:'또 다른 글'}],[final]).length,3);
+  // A second-precision post that could belong to either of two adjacent turns is not hidden.
+  const early = {...final,id:'early',turn:'e',turnStartedAt:'2026-12-02T08:11:00Z',turnEndedAt:'2026-12-02T08:12:00.100Z',body:'앞 답변'};
+  const late = {...final,id:'late',turn:'l',turnStartedAt:'2026-12-02T08:12:00.200Z',turnEndedAt:'2026-12-02T08:13:00Z',body:'뒤 답변'};
+  const edge = {...explicit,id:'edge',body:'경계 글',at:'2026-12-02T08:12:00Z'};
+  const lateCopy = {...explicit,id:'lateCopy',body:'뒤 답변',at:'2026-12-02T08:12:30Z'};
+  assert.ok(mergeConversationRecords([edge,lateCopy],[early,late]).some(x=>x.id==='edge'));
+  // An exact copy still wins over a reworded one; the reworded post stays.
+  const exact = {...explicit,id:'exact',body:final.body};
+  assert.deepEqual(mergeConversationRecords([explicit,exact],[final]).map(x=>x.id).sort(),['auto1','explicit1']);
 });
 
 test('a workspace holding only plain shells is not listed as a team; one with an agent still is', () => {
