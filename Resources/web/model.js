@@ -206,24 +206,36 @@ export function observedAgentStatus(term, runtime) {
 const replyText = body => String(body || '').replace(/\s*<oai-mem-citation>[\s\S]*?(?:<\/oai-mem-citation>|$)/g, '')
   .replace(/[\s*_`]/g, '');
 
+// The explicit post was made inside this captured final's provider turn, by the same agent session.
+const inTurn = (entry, item) => {
+  const at = Date.parse(entry.at);
+  const precision = /T\d{2}:\d{2}:\d{2}Z$/.test(entry.at || '') ? 999 : 0;
+  return item.kind === 'reply' && item.turn && item.session && item.role === entry.role && item.session === entry.session
+    && Number.isFinite(at) && at + precision >= Date.parse(item.turnStartedAt) && at <= Date.parse(item.turnEndedAt);
+};
+
 export function mergeConversationRecords(published = [], live = []) {
   const paired = new Set();
   const aliases = new Map();
-  const kept = published.filter(entry => {
-    if (entry.kind === 'reply') {
-      const at = Date.parse(entry.at);
-      const precision = /T\d{2}:\d{2}:\d{2}Z$/.test(entry.at || '') ? 999 : 0;
-      const matches = live.filter(item => item.kind === 'reply' && item.turn && item.session
-        && item.role === entry.role && item.session === entry.session && replyText(item.body) === replyText(entry.body)
-        && Number.isFinite(at) && at + precision >= Date.parse(item.turnStartedAt) && at <= Date.parse(item.turnEndedAt));
-      if (matches.length === 1 && !paired.has(matches[0].id)) {
-        paired.add(matches[0].id); aliases.set(matches[0].id, entry.id); return false;
-      }
-    }
-    return entry.kind !== 'agent-handoff' || !live.some(item => item.kind === 'agent-handoff'
+  const merged = new Set();
+  const pair = (entry, item) => { paired.add(item.id); aliases.set(item.id, entry.id); merged.add(entry); };
+  const replies = published.filter(entry => entry.kind === 'reply');
+  // An exact copy first.
+  for (const entry of replies) {
+    const matches = live.filter(item => inTurn(entry, item) && replyText(item.body) === replyText(entry.body));
+    if (matches.length === 1 && !paired.has(matches[0].id)) pair(entry, matches[0]);
+  }
+  // Agents often reword the final after posting it. One post and one final in the same turn are the same answer.
+  for (const entry of replies) {
+    if (merged.has(entry)) continue;
+    const matches = live.filter(item => inTurn(entry, item));
+    if (matches.length !== 1 || paired.has(matches[0].id)) continue;
+    const rivals = replies.filter(other => other !== entry && inTurn(other, matches[0]));
+    if (rivals.length === 0) pair(entry, matches[0]);
+  }
+  const kept = published.filter(entry => !merged.has(entry) && (entry.kind !== 'agent-handoff' || !live.some(item => item.kind === 'agent-handoff'
       && entry.role === item.role && entry.recipient === item.recipient
-      && entry.body.trim() === item.body.trim() && Math.abs(Date.parse(entry.at)-Date.parse(item.at)) < 15000);
-  });
+      && entry.body.trim() === item.body.trim() && Math.abs(Date.parse(entry.at)-Date.parse(item.at)) < 15000)));
   return [...kept, ...live.map(item => aliases.has(item.id) ? {...item, publicationID: aliases.get(item.id)} : item)];
 }
 
