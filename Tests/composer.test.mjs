@@ -38,3 +38,20 @@ test('flush writes a pending save right away and only once', () => {
   timers.run();
   assert.deepEqual(writes, ['saved']);
 });
+
+test('the default timers call setTimeout on the global object, as WebKit requires', async () => {
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout;
+  // WebKit throws "Can only call Window.setTimeout on instances of Window" when `this` is another object.
+  globalThis.setTimeout = function (fn, ms) { if (this !== undefined && this !== globalThis) throw new TypeError('illegal this'); return realSet(fn, ms); };
+  globalThis.clearTimeout = function (id) { if (this !== undefined && this !== globalThis) throw new TypeError('illegal this'); return realClear(id); };
+  try {
+    const writes = [];
+    const saver = deferredSaver(() => writes.push('saved'), 1);
+    saver.schedule();
+    saver.flush();
+    assert.deepEqual(writes, ['saved']);
+    saver.schedule();
+    await new Promise(resolve => realSet(resolve, 20));
+    assert.deepEqual(writes, ['saved', 'saved']);
+  } finally { globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; }
+});

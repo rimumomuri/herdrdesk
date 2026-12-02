@@ -6,7 +6,7 @@ export function sendBlocked({inputDisabled, text, files, loadingFiles, sending})
 }
 
 /** Coalesces many save requests into one write after `delay` ms; flush() writes a pending save now. */
-export function deferredSaver(write, delay, timers = {set:setTimeout, clear:clearTimeout}) {
+export function deferredSaver(write, delay, timers = {set:(fn, ms) => setTimeout(fn, ms), clear:id => clearTimeout(id)}) {
   let timer = null;
   const run = () => { timer = null; write(); };
   return {
