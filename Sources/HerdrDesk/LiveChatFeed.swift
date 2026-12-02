@@ -8,6 +8,7 @@ final class LiveChatFeed {
         let session: String
         let pid: Int64
         let provider: String
+        var thread: String? = nil
     }
 
     private final class Source {
@@ -28,6 +29,8 @@ final class LiveChatFeed {
     private var terms: [Term] = []
     private var sources: [Binding: Source] = [:]
     private var retryDiscovery = Date.distantPast
+    /// The newest turn state of a file just bound, so an agent that finished before this app started is not shown working.
+    private var seeds: [[String: String]] = []
     private let receive: ([[String: String]]) -> Void
     private let receipts: UserDispatchReceipts
 
@@ -58,7 +61,7 @@ final class LiveChatFeed {
         let local = eligible.filter { !$0.address.contains("/") && $0.pid > 0 }
         let bindings = local.compactMap { term -> Binding? in
             guard let provider = term.app else { return nil }
-            return Binding(address: term.address, session: term.session, pid: term.pid, provider: provider)
+            return Binding(address: term.address, session: term.session, pid: term.pid, provider: provider, thread: term.codexThread)
         }
         let current = Set(bindings)
         for binding in Array(sources.keys) where !current.contains(binding) { removeSource(binding) }
@@ -68,7 +71,8 @@ final class LiveChatFeed {
         }
 
         let time = ISO8601DateFormatter()
-        var batch: [[String: String]] = []
+        var batch: [[String: String]] = seeds
+        seeds.removeAll()
         let uniqueRoles = Dictionary(grouping: eligible, by: { $0.role }).filter { $0.value.count == 1 }
         for (binding, source) in sources {
             guard let target = local.first(where: { $0.address == binding.address && $0.session == binding.session }),
@@ -183,7 +187,7 @@ final class LiveChatFeed {
                 default: break
                 }
             }
-            for (binding, matches) in files where matches.count == 1 { paths[binding] = matches.first }
+            for (binding, matches) in files { paths[binding] = CodexRollout.pick(Array(matches), thread: binding.thread) }
         }
 
         let counts = Dictionary(grouping: paths.values, by: { $0 }).mapValues(\.count)
@@ -193,7 +197,15 @@ final class LiveChatFeed {
             let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
             guard values?.isRegularFile == true, values?.isSymbolicLink != true,
                   file.standardizedFileURL.path == file.resolvingSymlinksInPath().standardizedFileURL.path else { continue }
-            if let cursor = NewChatRecords(url: file) { sources[binding] = Source(url: file, cursor: cursor, binding:binding, receipts:receipts) }
+            if let cursor = NewChatRecords(url: file) {
+                sources[binding] = Source(url: file, cursor: cursor, binding:binding, receipts:receipts)
+                if binding.provider == "codex" {
+                    for turn in CodexRollout.latestTurn(file) {
+                        seeds.append(["kind": "turn", "turn": turn.id, "state": turn.state, "at": turn.at,
+                                      "fromAddress": binding.address, "session": binding.session, "seed": "1"])
+                    }
+                }
+            }
         }
     }
 }

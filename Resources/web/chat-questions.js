@@ -67,3 +67,37 @@ export const headerState = ({ waiting = false, working = false } = {}) => waitin
 
 /** What to focus when a waiting item is opened: its answer box or action, never the hide button. */
 export const APPROVAL_FOCUS = 'textarea,button:not([data-approval-hide]):not(:disabled)';
+
+// A sentence that asks the person for something: a question, or a polite request in Korean, Japanese or English.
+const ASKS = /[?？]|주세요|주십시오|주시겠|할까요|될까요|볼까요|줄래|해 줘|알려 줘|ください|ますか|でしょうか|\bplease\b|let me know/i;
+
+/** The last sentence of an answer that asks the person for something, without markdown marks; '' when it only reports. */
+export function awaitedAsk(body) {
+  const text = String(body || '').replace(/\*\*|__|`/g, '');
+  const sentences = text.split('\n').flatMap(line => line.match(/[^。？！]+?(?:[.?!](?=\s|$)|[。？！]|$)/g) || [])
+    .map(sentence => sentence.trim()).filter(Boolean);
+  return sentences.findLast(sentence => ASKS.test(sentence.replace(/\bhttps?:\/\/\S+/g, ' '))) || '';
+}
+
+/** What `role` waits on the person for: its newest reply, when that reply asks something and came after the person's
+ *  last message to it: a confirmed send from this page (`lastSentAt`, ms) or a published message record. Null otherwise. */
+export function awaitingAnswer(records, role, lastSentAt) {
+  const published = (records || []).filter(entry => entry.role === role && entry.kind === 'message').map(entry => Date.parse(entry.at))
+    .filter(Number.isFinite);
+  const answeredAt = Math.max(lastSentAt || 0, ...published);
+  const newest = (records || []).filter(entry => entry.role === role && entry.kind === 'reply' && Number.isFinite(Date.parse(entry.at)))
+    .reduce((best, entry) => !best || Date.parse(entry.at) > Date.parse(best.at) ? entry : best, null);
+  if (!newest || Date.parse(newest.at) <= answeredAt) return null;
+  const ask = awaitedAsk(newest.body);
+  return ask ? { at: newest.at, ask } : null;
+}
+
+/** When the person last answered this agent: a confirmed send from this page to its session or role, or an answer through
+ *  a question card registered by this same session (`ask.answered`). 0 when none. */
+export function lastAnswerAt(deliveries, key, role, term) {
+  const sent = (deliveries || []).filter(item => item.state === 'sent' && (item.target === key || (role && item.role === role)))
+    .map(item => Number(item.at)).filter(Number.isFinite);
+  const label = term?.labels || {};
+  const card = label['ask.session'] === term?.session ? Date.parse(label['ask.answered']) : NaN;
+  return Math.max(0, ...sent, ...(Number.isFinite(card) ? [card] : []));
+}

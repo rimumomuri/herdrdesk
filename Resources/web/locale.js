@@ -224,7 +224,7 @@ computers:['Computers','컴퓨터','コンピューター'],computerMain:['main'
  streamRenderFailed:['Could not display terminal output.','터미널 출력을 표시할 수 없습니다.','ターミナル出力を表示できませんでした。'],
  gridChanged:['The source terminal changed size. Reconnect to continue.','원본 터미널 크기가 바뀌었습니다. 다시 연결해 주세요.','元のターミナルのサイズが変わりました。再接続してください。'],
  activeAgents:['Working agents','작업 중인 담당','作業中のエージェント'],
- due:['Needs attention','확인 대기','確認が必要'],
+ due:['Needs attention','확인 대기','確認が必要'],awaitingYou:['Waiting for your answer','답 기다림','回答待ち'],
  devices:['Connected devices','연결 기기','接続済みデバイス'],
  sentCount:['Sent work','보낸 작업','送信した依頼'],
  questions:['Registered questions','등록 질문','登録質問'],

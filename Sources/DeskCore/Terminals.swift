@@ -24,6 +24,8 @@ public struct Term: Equatable {
     /// When this app last received this terminal from a live snapshot or a successful `hc get`. Never a status change time.
     public var seenMs: Int64 = 0
     public var modelOptions: [String: String] = [:]
+    /// The Codex thread a `codex resume <id>` program continues, from the foreground argv. Never sent to the page.
+    public var codexThread: String?
 
     public var isAgent: Bool { app.map { agentApps.contains($0) } ?? false }
     public var role: String? { labels["recovery.role"] }
@@ -58,6 +60,7 @@ public struct Term: Equatable {
         let launch = ModelOptions.launch(json["argv"] as? [String] ?? [])
         modelOptions["launchModel"] = launch["model"]
         modelOptions["launchEffort"] = launch["effort"]
+        codexThread = CodexRollout.resumedThread((json["foreground"] as? [String: Any])?["argv"] as? [String] ?? [])
     }
 
     /// What the web page may see: no argv, cwd, screen or unrelated labels.
@@ -162,4 +165,42 @@ public func resolve(role: String, in terms: [Term]) -> Result<Term, ResolveError
     if agents.count > 1 { return .failure(.ambiguous) }
     if let a = agents.first { return .success(a) }
     return .failure(all.isEmpty ? .missing : .notAgent)
+}
+
+/// Which Codex rollout file is a terminal's own conversation.
+public enum CodexRollout {
+    /// The id after `resume` in a Codex command line, when it is a UUID.
+    public static func resumedThread(_ argv: [String]) -> String? {
+        guard let index = argv.firstIndex(of: "resume"), index + 1 < argv.count else { return nil }
+        let id = argv[index + 1]
+        return UUID(uuidString: id) != nil ? id.lowercased() : nil
+    }
+
+    /// Codex can hold several rollout files open (other threads it loaded). The resumed thread's file wins; otherwise
+    /// (no thread id, or the process moved on with /resume or /new) only a single open file is unambiguous.
+    public static func pick(_ files: [URL], thread: String?) -> URL? {
+        if let thread {
+            let own = files.filter { $0.lastPathComponent.lowercased().hasSuffix("-" + thread + ".jsonl") }
+            if own.count == 1 { return own.first }
+        }
+        return files.count == 1 ? files.first : nil
+    }
+
+    /// The file's newest turn state when a reader binds to it mid-conversation: the last turn start, plus its finish
+    /// if one follows. Only lifecycle records are parsed; a finish whose start is outside the window is not trusted.
+    public static func latestTurn(_ url: URL, maxBytes: UInt64 = 48 * 1024 * 1024) -> [(id: String, state: String, at: String)] {
+        guard let file = try? FileHandle(forReadingFrom: url), let size = try? file.seekToEnd() else { return [] }
+        defer { try? file.close() }
+        let start = size > maxBytes ? size - maxBytes : 0
+        guard (try? file.seek(toOffset: start)) != nil, let data = try? file.readToEnd() else { return [] }
+        let marker = Data("\"event_msg\"".utf8)
+        var events: [(id: String, state: String, at: String)] = []
+        for line in data.split(separator: 10, omittingEmptySubsequences: true) where line.range(of: marker) != nil {
+            if let turn = LiveChatMessage.codexTurn(Data(line)) { events.append(turn) }
+        }
+        guard let startIndex = events.lastIndex(where: { $0.state == "working" }) else { return [] }
+        let begun = events[startIndex]
+        guard let finish = events[(startIndex + 1)...].last(where: { $0.id == begun.id && $0.state == "done" }) else { return [begun] }
+        return [begun, finish]
+    }
 }

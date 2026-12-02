@@ -19,7 +19,7 @@ import { agentTrouble, machineTrouble } from './trouble.js';
 import { recoveryBarHTML, recoverySettingsHTML } from './recovery.js';
 import { computerRows, computerStripHTML, computerSheetHTML, cloneTeams, slotsValue, cloneRequest, mainMachineLabel } from './computers.js';
 import { boardColumns, teamCounts, boardCardHTML, teamCountsText, boardSummaryHTML, BOARD_LABELS } from './task-board.js';
-import { questionFormHTML, questionFilesHTML, keepTyping, approvalSignature, approvalDock, approvalHeadHTML, keepHidden, headerState, APPROVAL_FOCUS } from './chat-questions.js';
+import { questionFormHTML, questionFilesHTML, keepTyping, approvalSignature, approvalDock, approvalHeadHTML, keepHidden, headerState, APPROVAL_FOCUS, awaitingAnswer, lastAnswerAt } from './chat-questions.js';
 import { attentionOf, autoUnread, markSeen, snoozeActive, snoozeUntil, nextUrgent, waitingCount } from './triage.js';
 import { filterPalette, paletteHTML } from './palette.js';
 import { sendBlocked, deferredSaver } from './composer.js';
@@ -1574,15 +1574,18 @@ function renderAgentActivity(term,room) {
   const waiting=waitRemaining>0&&!lastReply
     &&!(status==='done'&&statusAt>=request.at);
   const needsReply=needsAttention(actor);
-  if(!needsReply&&status!=='working'&&!waiting)return;
-  const state=needsReply?'due':status==='working'?'working':'waitingForAgent';
+  // Its turn ended on a request to the person: say what it waits for, not just that it is idle.
+  const lastSent=lastAnswerAt(deliveries,key,legacyDraftKey(actor),actor);
+  const awaited=!needsReply&&status!=='working'&&!waiting?awaitingAnswer(conversationRecords(),legacyDraftKey(actor),lastSent):null;
+  if(!needsReply&&status!=='working'&&!waiting&&!awaited)return;
+  const state=needsReply?'due':status==='working'?'working':awaited?'awaitingYou':'waitingForAgent';
   const moving=state==='working';
   if(state==='waitingForAgent')pendingActivityTimer=setTimeout(()=>renderAgentActivity(active(),currentRoom()),waitRemaining);
   const role=legacyDraftKey(actor);
   const evidence=conversationRecords().filter(entry=>entry.recipient===role
     ||(moving&&entry.role===role&&entry.kind==='progress'))
     .reduce((latest,entry)=>!latest||Date.parse(entry.at)>Date.parse(latest.at)?entry:latest,null);
-  const task=evidence&&Date.parse(evidence.at)>=(request?.at||0)?evidence.body:request?.text;
+  const task=awaited?awaited.ask:evidence&&Date.parse(evidence.at)>=(request?.at||0)?evidence.body:request?.text;
   const label=actor.label+' · '+copy(state);
   const icon=agentPortrait(actor,moving)||sheep(moving?'trot':'still');
   const taskLabel=task?'<small>'+escape(snippet(task,95))+'</small>':'';
