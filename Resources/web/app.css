@@ -501,7 +501,7 @@ main[data-page=structure] .side {
   gap:7px; font-size:11px; color:var(--muted); overflow-wrap:anywhere;
 }
 .agent-activity[data-state=working] { color:var(--ink) }
-.agent-activity[data-state=due],.agent-activity[data-state=lost] { color:var(--warn) }
+.agent-activity[data-state=due],.agent-activity[data-state=lost],.agent-activity[data-state=awaitingYou] { color:var(--warn) }
 .agent-activity:not([data-state=working])::before {
   content:""; width:5px; height:5px; border-radius:50%; background:currentColor; opacity:.7; flex:none;
 }

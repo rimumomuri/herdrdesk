@@ -69,3 +69,54 @@ test('a recommended answer shows on the card and in the empty field\'s hint', ()
   assert.match(html, /placeholder="Enter로 추천대로 답하기: A안&lt;"/);
   assert.match(html, /data-recommend="A안&lt;"/);
 });
+
+test('the request sentence of a finished answer is what the agent waits for', async () => {
+  const {awaitedAsk} = await import('../Resources/web/chat-questions.js');
+  const lime = '개발용 LIFF 설정은 저장됐고 URL이 LINE 로그인 화면까지 연결됩니다. 현재 Ego Lite TaskSpace 19를 넘겨두었습니다. '
+    + '화면의 로그인 버튼을 눌러 본인 LINE 계정 인증과 개발 앱 동의를 마친 뒤, 예약 화면이 열리면 아무것도 입력·제출하지 말고 “열렸어”라고 알려 주세요. '
+    + '비밀번호나 토큰은 보내지 마세요. 인증 후 제가 예약 화면 로딩만 확인하겠습니다.';
+  assert.equal(awaitedAsk(lime), '화면의 로그인 버튼을 눌러 본인 LINE 계정 인증과 개발 앱 동의를 마친 뒤, 예약 화면이 열리면 아무것도 입력·제출하지 말고 “열렸어”라고 알려 주세요.');
+  assert.equal(awaitedAsk('PR #12를 열었습니다.\n머지할까요?'), '머지할까요?');
+  assert.equal(awaitedAsk('Which one should I ship? I tested both.'), 'Which one should I ship?');
+  assert.equal(awaitedAsk('どちらで進めますか。ご確認ください。'), 'ご確認ください。');
+  assert.equal(awaitedAsk('**확인해 주세요**: 화면이 열렸는지'), '확인해 주세요: 화면이 열렸는지');
+  assert.equal(awaitedAsk('테스트 12개 통과했고 PR을 올렸습니다. 비밀번호는 보내지 마세요.'), '', 'a report asks nothing');
+  assert.equal(awaitedAsk(''), '');
+});
+
+test('an agent waits for an answer only while its newest reply is newer than the person\'s last message', async () => {
+  const {awaitingAnswer} = await import('../Resources/web/chat-questions.js');
+  const ask = {role:'lime', kind:'reply', at:'2026-12-02T00:11:00Z', body:'열리면 “열렸어”라고 알려 주세요.'};
+  const report = {role:'lime', kind:'reply', at:'2026-12-02T00:12:00Z', body:'로그만 정리했습니다.'};
+  const other = {role:'kunkun', kind:'reply', at:'2026-12-02T00:13:00Z', body:'확인해 주세요.'};
+  const progress = {role:'lime', kind:'progress', at:'2026-12-02T00:14:00Z', body:'확인해 주세요?'};
+  assert.deepEqual(awaitingAnswer([ask, other, progress], 'lime', Date.parse('2026-12-02T00:00:00Z')), {at:ask.at, ask:'열리면 “열렸어”라고 알려 주세요.'});
+  assert.equal(awaitingAnswer([ask], 'lime', Date.parse('2026-12-02T00:11:30Z')), null, 'the person already answered');
+  assert.equal(awaitingAnswer([ask, report], 'lime', 0), null, 'a newer report replaced the request');
+  assert.deepEqual(awaitingAnswer([ask], 'lime', undefined)?.ask, '열리면 “열렸어”라고 알려 주세요.');
+});
+
+test('a question mark inside a link is not a question', async () => {
+  const {awaitedAsk} = await import('../Resources/web/chat-questions.js');
+  assert.equal(awaitedAsk('Done. Report: https://example.test/report?run=42.'), '');
+  assert.equal(awaitedAsk('보고서는 https://example.test/r?id=1 에 있습니다. 머지할까요?'), '머지할까요?');
+});
+
+test('a published message from the person counts as the answer', async () => {
+  const {awaitingAnswer} = await import('../Resources/web/chat-questions.js');
+  const ask = {role:'lime', kind:'reply', at:'2026-12-02T00:11:00Z', body:'열리면 알려 주세요.'};
+  const answered = {role:'lime', kind:'message', at:'2026-12-02T00:12:00Z', body:'열렸어'};
+  const elsewhere = {role:'kunkun', kind:'message', at:'2026-12-02T00:12:00Z', body:'열렸어'};
+  assert.equal(awaitingAnswer([ask, answered], 'lime', 0), null);
+  assert.equal(awaitingAnswer([ask, elsewhere], 'lime', 0)?.ask, '열리면 알려 주세요.');
+});
+
+test('the person\'s last answer: a confirmed send or a question-card answer of this session', async () => {
+  const {lastAnswerAt} = await import('../Resources/web/chat-questions.js');
+  const term = {session:'s1', labels:{'ask.answered':'2026-12-02T00:20:00Z', 'ask.session':'s1'}};
+  const sends = [{target:'t1:s1', state:'sent', at:Date.parse('2026-12-02T00:10:00Z')},
+    {target:'t1:s1', state:'failed', at:Date.parse('2026-12-02T00:30:00Z')}, {role:'lime', state:'sent', at:Date.parse('2026-12-02T00:15:00Z')}];
+  assert.equal(lastAnswerAt(sends, 't1:s1', 'lime', term), Date.parse('2026-12-02T00:20:00Z'));
+  assert.equal(lastAnswerAt(sends, 't1:s1', 'lime', {...term, labels:{...term.labels, 'ask.session':'old'}}), Date.parse('2026-12-02T00:15:00Z'), 'an answer to an earlier session');
+  assert.equal(lastAnswerAt([], 'x', 'y', {}), 0);
+});
