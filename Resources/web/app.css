@@ -1397,7 +1397,7 @@ main[data-page=conversations] .feed-row[data-transfer] { max-width:min(100%,880p
 .computer-role[data-main=true] { color:var(--ink); border-color:#5fd6a366; background:#5fd6a31f; font-weight:650 }
 .computer-main-note { margin:2px 0 8px; font-size:12px; font-weight:600; color:#5fd6a3 }
 .computer-dot { width:7px; height:7px; border-radius:50%; background:#5fd6a3; flex:none }
-.computer-row[data-state=not-ready] .computer-dot { background:#e0b85a }
+.computer-row[data-state=not-ready] .computer-dot, .computer-row[data-state=unregistered] .computer-dot { background:#e0b85a }
 .computer-row[data-state=offline] .computer-dot { background:#ef6b6b }
 .computer-row[data-state=needs-login] .computer-dot { background:#e0b25c; box-shadow:0 0 0 2px #e0b25c33 }
 .computer-row[data-state=offline] b { color:var(--muted) }
