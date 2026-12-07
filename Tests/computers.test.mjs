@@ -185,3 +185,14 @@ test('when the board says how many seats are in use, that is the count, even bet
   assert.deepEqual([local.used, local.parked], [2, 0]);
   assert.deepEqual([m6.used, m6.parked], [1, 1]);   // one holds a card, one finished and waits to be retired
 });
+
+test('a connected computer missing from machines.json still shows, as unregistered', () => {
+  const rows = computerRows([{name:'local', label:'Mac Studio', ready:true}, {name:'laptop', label:'Laptop', ready:true}],
+    [{name:'laptop', state:'connected'}, {name:'mini', state:'connected'}, {name:'gone', state:'disconnected'}], []);
+  assert.deepEqual(rows.map(row => row.name), ['local', 'laptop', 'mini', 'gone']);
+  const mini = rows.find(row => row.name === 'mini');
+  assert.equal(mini.state, 'unregistered');
+  assert.equal(mini.editable, false);
+  assert.equal(mini.ready, false);
+  assert.equal(rows.find(row => row.name === 'gone').state, 'offline');
+});

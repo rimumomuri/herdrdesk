@@ -22,7 +22,15 @@ export function computerRows(profiles = [], liveMachines = [], terms = [], isWor
              projects: profile.projects === '*' ? '*' : (profile.projects || {}), rolesOff: profile.rolesOff || {}, repos: profile.repos || {},
              state: !connected ? (machineTrouble({ state: live.get(profile.name) }) === 'login' ? 'needs-login' : 'offline') : profile.ready ? 'ready' : 'not-ready' };
   });
-  return [...rows.filter(row => row.main), ...rows.filter(row => !row.main)];
+  // Herdr knows a computer machines.json does not list yet: show it (no work is sent there) so it is not silently missing.
+  const known = new Set(listed.map(profile => profile.name));
+  const unlisted = editable ? liveMachines.filter(machine => machine.name && !known.has(machine.name)).map(machine => {
+    const connected = machine.state === 'connected';
+    return { name: machine.name, label: machine.name, tier: 'heavy', slots: 0, used: 0, parked: 0, ready: false, connected, editable: false, main: false,
+             projects: {}, rolesOff: {}, repos: {},
+             state: connected ? 'unregistered' : machineTrouble({ state: machine.state }) === 'login' ? 'needs-login' : 'offline' };
+  }) : [];
+  return [...rows.filter(row => row.main), ...rows.filter(row => !row.main), ...unlisted];
 }
 
 /** Device name for terminals on this Mac: the main computer's label from machines.json, or null when it has none. */
