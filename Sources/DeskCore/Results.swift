@@ -49,8 +49,8 @@ public final class ResultStore {
                 let arts = (j["artifacts"] as? [[String: Any]] ?? []).prefix(8).compactMap { a -> (String, Int)? in
                     guard let p = a["path"] as? String else { return nil }; return (p, (a["bytes"] as? NSNumber)?.intValue ?? 0) }
                 mine.append(ResultRecord(id: id, role: role, team: s("team"), display: s("display"), session: s("session"), at: s("at"),
-                                         title: String(s("title").prefix(80)), summary: String(s("summary").prefix(200)),
-                                         body: String(s("body").prefix(64 * 1024)), flow: s("flow"), state: s("state").isEmpty ? "published" : s("state"),
+                                         title: String(s("title").prefix(80)), summary: String(ReplyText.summary(s("summary")).prefix(200)),
+                                         body: String(ReplyText.lineBreaks(s("body")).prefix(64 * 1024)), flow: s("flow"), state: s("state").isEmpty ? "published" : s("state"),
                                          artifacts: arts.map { (path: $0.0, bytes: $0.1) }, kind: s("kind").isEmpty ? "report" : s("kind"),
                                          recipient: matches(s("recipient"), rolePattern) && ![".", ".."].contains(s("recipient")) ? s("recipient") : ""))
             }
@@ -136,5 +136,18 @@ public enum ReplyLinkPolicy {
               let host = url.host, !host.isEmpty, url.user == nil, url.password == nil
         else { return .refuse("이 링크 형식은 열지 않아요.") }
         return .open(url)
+    }
+}
+
+/// Agents often pass `herdr-reply --text "a\n\nb"`; inside shell double quotes `\n` stays two characters.
+public enum ReplyText {
+    /// One-line text carrying typed `\n` gets real line breaks; text that already has line breaks is left as written.
+    public static func lineBreaks(_ text: String) -> String {
+        guard !text.contains("\n"), text.contains("\\n") else { return text }
+        return text.replacingOccurrences(of: "\\r\\n", with: "\n").replacingOccurrences(of: "\\n", with: "\n")
+    }
+    /// The one-line summary with typed `\n` read as spaces.
+    public static func summary(_ text: String) -> String {
+        lineBreaks(text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }
